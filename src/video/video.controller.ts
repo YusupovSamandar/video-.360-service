@@ -76,6 +76,7 @@ export class VideoController {
         originalFile: file.originalname,
         outputFile: outputFileName,
         downloadUrl: `/video/download/${outputFileName}`,
+        videoUrl: `/uploads/output/${outputFileName}`, // Direct static URL for video playback
       };
     } catch (error) {
       this.logger.error(`Transcoding failed: ${(error as Error).message}`);
