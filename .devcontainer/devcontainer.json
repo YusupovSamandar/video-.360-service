@@ -1,0 +1,21 @@
+{
+  "name": "video-360-service",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:18",
+  "portsAttributes": {
+    "3000": {
+      "label": "Video 360 Service",
+      "onAutoForward": "openBrowser",
+      "visibility": "public"
+    }
+  },
+  "postCreateCommand": "npm install && sudo apt-get update && sudo apt-get install -y ffmpeg && npm run build",
+  "forwardPorts": [3000],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.vscode-typescript-next",
+        "esbenp.prettier-vscode"
+      ]
+    }
+  }
+}

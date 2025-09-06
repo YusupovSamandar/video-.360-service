@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
-import { VideoService } from './video.service';
+import { VideoService, type JobProgress } from './video.service';
 import { diskStorage } from 'multer';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -60,28 +60,66 @@ export class VideoController {
     }
 
     this.logger.log(
-      `Received file: ${file.originalname}, size: ${file.size} bytes`,
+      `Received file: ${file.originalname}, size: ${(file.size / (1024 * 1024)).toFixed(2)} MB`,
     );
 
     try {
-      const outputPath = await this.videoService.transcodeToH265Mp4(
+      // Start background transcoding job
+      const jobId = await this.videoService.startTranscodeJob(
         file.path,
         file.originalname,
       );
 
-      const outputFileName = path.basename(outputPath);
+      const outputFileName = `${path.parse(file.originalname).name}_h265.mp4`;
 
+      // Return immediately with job ID - user doesn't wait
       return {
-        message: 'Video transcoded successfully',
+        message: 'Video transcoding started successfully',
+        status: 'processing',
+        jobId: jobId,
         originalFile: file.originalname,
         outputFile: outputFileName,
-        downloadUrl: `/video/download/${outputFileName}`,
+        progressUrl: `/video/progress/${jobId}`,
+        downloadUrl: `/video/download/${outputFileName}`, // Will be available when complete
         videoUrl: `/uploads/output/${outputFileName}`, // Direct static URL for video playback
+        estimatedTime: 'Processing time varies based on video size and quality',
       };
     } catch (error) {
-      this.logger.error(`Transcoding failed: ${(error as Error).message}`);
+      this.logger.error(
+        `Failed to start transcoding: ${(error as Error).message}`,
+      );
       throw error;
     }
+  }
+
+  @Get('progress/:jobId')
+  getTranscodingProgress(@Param('jobId') jobId: string) {
+    const progress = this.videoService.getJobProgress(jobId);
+
+    if (!progress) {
+      throw new NotFoundException('Job not found');
+    }
+
+    return {
+      jobId: progress.jobId,
+      status: progress.status,
+      progress: progress.progress,
+      originalFile: progress.originalFile,
+      outputFile: progress.outputFile,
+      error: progress.error,
+      startTime: progress.startTime,
+      endTime: progress.endTime,
+      isComplete: progress.status === 'completed',
+      isFailed: progress.status === 'failed',
+      downloadUrl:
+        progress.status === 'completed'
+          ? `/video/download/${progress.outputFile}`
+          : null,
+      videoUrl:
+        progress.status === 'completed'
+          ? `/uploads/output/${progress.outputFile}`
+          : null,
+    };
   }
 
   @Get('download/:filename')
@@ -89,7 +127,7 @@ export class VideoController {
     const filePath = this.videoService.getOutputFilePath(filename);
 
     if (!this.videoService.fileExists(filePath)) {
-      throw new NotFoundException('File not found');
+      throw new NotFoundException('File not found or still processing');
     }
 
     this.logger.log(`Downloading file: ${filename}`);
@@ -101,12 +139,28 @@ export class VideoController {
     fileStream.pipe(res);
   }
 
+  @Get('jobs')
+  getAllJobs(): { jobs: JobProgress[]; total: number } {
+    return {
+      jobs: this.videoService.getAllJobs(),
+      total: this.videoService.getAllJobs().length,
+    };
+  }
+
   @Get('health')
   getHealth() {
     return {
       status: 'OK',
       service: 'Video 360 Transcoding Service',
       timestamp: new Date().toISOString(),
+      features: [
+        'Background transcoding',
+        'Progress tracking',
+        '4K quality preservation',
+        'H.265 encoding',
+        '360° video support',
+        'Direct video playback',
+      ],
     };
   }
 }
